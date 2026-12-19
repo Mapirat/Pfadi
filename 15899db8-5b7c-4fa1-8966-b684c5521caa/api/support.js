@@ -45,12 +45,14 @@ module.exports = async function handler(req, res) {
     ? languageNames[body.language]
     : undefined;
   const rawMessages = body && body.messages;
+
   if (!language || !Array.isArray(rawMessages) || rawMessages.length < 1 || rawMessages.length > 8) {
     return res.status(400).json({ error: "invalid_request" });
   }
 
   const messages = [];
   let totalLength = 0;
+
   for (const item of rawMessages) {
     if (
       !item ||
@@ -65,9 +67,11 @@ module.exports = async function handler(req, res) {
 
     const text = item.text.trim();
     totalLength += text.length;
+
     if (totalLength > 6000) {
       return res.status(400).json({ error: "invalid_request" });
     }
+
     messages.push({ role: item.role, parts: [{ text }] });
   }
 
@@ -88,6 +92,7 @@ module.exports = async function handler(req, res) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   let response;
+
   try {
     response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
       method: "POST",
@@ -99,16 +104,19 @@ module.exports = async function handler(req, res) {
       signal: controller.signal
     });
   } catch (error) {
+    console.error("Gemini API request failed before a response:", error.name);
     return res.status(502).json({ error: "upstream_unavailable" });
   } finally {
     clearTimeout(timeout);
   }
 
   if (!response.ok) {
+    console.error("Gemini API returned HTTP status:", response.status);
     return res.status(502).json({ error: "upstream_error" });
   }
 
   let result;
+
   try {
     result = await response.json();
   } catch (error) {
@@ -120,6 +128,7 @@ module.exports = async function handler(req, res) {
     result.candidates[0] &&
     result.candidates[0].content &&
     result.candidates[0].content.parts;
+
   const reply = Array.isArray(parts)
     ? parts.map((part) => part && typeof part.text === "string" ? part.text : "").join("").trim()
     : "";
